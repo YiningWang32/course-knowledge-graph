@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>知识图谱可视化</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <style>
+        .graph-wrapper { width: 100%; height: 700px; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; }
+        .controls { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+        .legend { display: flex; gap: 18px; font-size: 13px; margin-bottom: 12px; flex-wrap: wrap; }
+        .legend-item { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+        .legend-dot { width: 14px; height: 14px; border-radius: 50%; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar">
+    <a href="/" class="logo">📚 课程知识图谱</a>
+    <div class="nav-links">
+        <a href="/">首页</a>
+        <a href="/graph.html" class="active">图谱可视化</a>
+        <a href="/analytics.html">分析展示</a>
+        <a href="/rag.html">AI 问答</a>
+        <a href="/profile.html" id="navProfile" style="display:none">个人主页</a>
+        <a href="/login.html" id="navLogin">登录</a>
+    </div>
+</nav>
+
+<div class="container">
+    <h1>知识图谱可视化</h1>
+
+    <div class="legend" id="legend"></div>
+
+    <div class="controls">
+        <select id="courseSelect" style="padding:8px 12px;border:1px solid var(--border);border-radius:6px" onchange="zoomCourse(this.value)">
+            <option value="">📊 全局视图（所有节点）</option>
+        </select>
+        <div style="position:relative">
+            <input type="text" id="searchInput" placeholder="🔍 搜索节点..." style="padding:8px 12px;border:1px solid var(--border);border-radius:6px;width:200px"
+                   oninput="searchNodes(this.value)" onfocus="searchNodes(this.value)" onblur="setTimeout(()=>hideResults(),200)">
+            <div id="searchResults" style="display:none;position:absolute;top:100%;left:0;width:100%;max-height:200px;overflow-y:auto;background:#fff;border:1px solid var(--border);border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,0.1);z-index:50"></div>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="zoomFull()">重置视图</button>
+        <span style="font-size:12px;color:var(--text-secondary)">💡 搜索节点 · 拖拽 · 滚轮缩放</span>
+    </div>
+
+    <div class="graph-wrapper" id="graph"></div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+const LABEL_MAP = {
+    'Course':         { name: '课程',     color: '#2563eb', size: 40, symbol: 'roundRect' },
+    'KnowledgePoint': { name: '知识点',   color: '#16a34a', size: 20, symbol: 'circle'    },
+    'Culture':        { name: '文化类别', color: '#9333ea', size: 28, symbol: 'diamond'   },
+    'Organization':   { name: '组织类别', color: '#d97706', size: 28, symbol: 'diamond'   },
+    'Person':         { name: '个人类别', color: '#dc2626', size: 28, symbol: 'diamond'   },
+    'Technology':     { name: '计算类别', color: '#0891b2', size: 28, symbol: 'diamond'   }
+};
+
+const REL_COLORS = {
+    'HAS_KNOWLEDGE_POINT': '#94a3b8',
+    'BELONGS_TO':          '#c4b5fd',
+    'STRONG_RELATED':      '#f59e0b',
+    'WEAK_RELATED':        '#fcd34d',
+    'RELATED':             '#a8a29e',
+    'BROADER_THAN':        '#38bdf8',
+    'SYNONYMOUS_WITH':     '#34d399'
+};
+
+const REL_LABELS = {
+    'HAS_KNOWLEDGE_POINT': '包含知识点',
+    'BELONGS_TO':          '归属',
+    'STRONG_RELATED':      '强相关',
+    'WEAK_RELATED':        '弱相关',
+    'RELATED':             '相关',
+    'BROADER_THAN':        '上位词',
+    'SYNONYMOUS_WITH':     '同义'
+};
+
+let myChart;
+
+async function init() {
+    myChart = echarts.init(document.getElementById('graph'));
+    buildLegend();
+    await loadFullGraph();
+    checkAuth();
+}
+
+async function checkAuth() {
+    try {
+        const data = await api('/me');
+        if (data.authenticated) {
+            document.getElementById('navLogin').style.display = 'none';
+            document.getElementById('navProfile').style.display = '';
+        }
+    } catch (e) {}
+}
+
+function buildLegend() {
+    document.getElementById('legend').innerHTML = Object.entries(LABEL_MAP).map(([type, cfg]) =>
+        `<span class="legend-item"><span class="legend-dot" style="background:${cfg.color}"></span>${cfg.name}</span>`
+    ).join('');
+}
+
+async function loadFullGraph() {
+    const data = await api('/graph/full');
+    renderGraph(data.nodes, data.edges);
+
+    // 更新下拉菜单
+    const sel = document.getElementById('courseSelect');
+    sel.innerHTML = '<option value="">📊 全局视图（所有节点）</option>';
+    data.nodes.filter(n => n.labels.includes('Course')).forEach(c => {
+        sel.innerHTML += `<option value="${c.id}">${c.name}</option>`;
+    });
+}
+
+function renderGraph(rawNodes, rawEdges) {
+    console.log('renderGraph 收到 节点:', rawNodes.length, '边:', rawEdges.length);
+
+    // 构建节点索引
+    const nodeIdSet = new Set();
+    const graphNodes = [];
+    rawNodes.forEach(n => {
+        const sid = String(n.id);
+        if (nodeIdSet.has(sid)) return;
+        nodeIdSet.add(sid);
+        const label = n.labels[0];
+        const cfg = LABEL_MAP[label] || { name: label, color: '#999', size: 18, symbol: 'circle' };
+        graphNodes.push({
+            id: sid,
+            name: n.name,
+            symbolSize: cfg.size,
+            symbol: cfg.symbol || 'circle',
+            category: label,
+            itemStyle: { color: cfg.color },
+            label: { show: label === 'Course' || label === 'KnowledgePoint', fontSize: 11 }
+        });
+    });
+
+    // 构建边
+    const edgeKeySet = new Set();
+    const graphEdges = [];
+    rawEdges.forEach(e => {
+        const src = String(e.source), tgt = String(e.target);
+        if (!nodeIdSet.has(src) || !nodeIdSet.has(tgt)) return;
+        const key = `${src}|${tgt}|${e.relationship}`;
+        if (edgeKeySet.has(key)) return;
+        edgeKeySet.add(key);
+        graphEdges.push({
+            source: src,
+            target: tgt,
+            label: { show: true, fontSize: 10, formatter: REL_LABELS[e.relationship] || e.relationship },
+            lineStyle: {
+                color: REL_COLORS[e.relationship] || '#ccc',
+                width: 1.5,
+                curveness: 0.15
+            }
+        });
+    });
+
+    console.log('renderGraph 渲染 节点:', graphNodes.length, '边:', graphEdges.length);
+
+    const categories = Object.entries(LABEL_MAP).map(([name, cfg]) => ({ name, itemStyle: { color: cfg.color } }));
+
+    myChart.setOption({
+        tooltip: {
+            formatter: p => {
+                if (p.dataType === 'node') return `<b>${p.name}</b><br/>类型：${(LABEL_MAP[p.data.category] || {}).name || p.data.category}`;
+                if (p.dataType === 'edge') return `<b>${REL_LABELS[p.data.relationship] || p.data.relationship}</b>`;
+            }
+        },
+        legend: [{ data: categories.map(c => c.name), bottom: 10, textStyle: { fontSize: 12 } }],
+        series: [{
+            type: 'graph',
+            layout: 'force',
+            data: graphNodes,
+            links: graphEdges,
+            categories,
+            roam: true,
+            draggable: true,
+            force: {
+                repulsion: 500,
+                gravity: 0.05,
+                edgeLength: [80, 250],
+                friction: 0.2
+            },
+            emphasis: {
+                focus: 'adjacency',
+                lineStyle: { width: 3 },
+                itemStyle: { shadowBlur: 10, shadowColor: 'rgba(0,0,0,0.3)' }
+            },
+            scaleLimit: { min: 0.3, max: 5 }
+        }]
+    }, true);
+}
+
+async function zoomCourse(courseId) {
+    if (!courseId) { await loadFullGraph(); return; }
+    const data = await api(`/graph/course/${courseId}`);
+    renderGraph(data.nodes, data.edges);
+}
+
+function zoomFull() {
+    document.getElementById('courseSelect').value = '';
+    document.getElementById('searchInput').value = '';
+    loadFullGraph();
+}
+
+// ---------- 搜索 ----------
+let allGraphNodes = [];
+
+function searchNodes(query) {
+    const resultsDiv = document.getElementById('searchResults');
+    if (!query || query.length < 1) {
+        resultsDiv.style.display = 'none';
+        // 搜索框清空时恢复全部高亮
+        myChart.dispatchAction({ type: 'downplay', seriesIndex: 0 });
+        myChart.dispatchAction({ type: 'unselect', seriesIndex: 0 });
+        return;
+    }
+    const q = query.toLowerCase();
+    const matches = allGraphNodes.filter(n => n.name && n.name.toLowerCase().includes(q));
+    if (matches.length === 0) {
+        resultsDiv.innerHTML = '<div style="padding:8px;font-size:13px;color:var(--text-secondary)">无匹配节点</div>';
+        resultsDiv.style.display = '';
+    } else {
+        resultsDiv.innerHTML = matches.slice(0, 10).map(n => {
+            const cfg = LABEL_MAP[n.labels[0]] || {};
+            return `<div onclick="focusNode(${n.id})"
+                         style="padding:6px 10px;cursor:pointer;font-size:13px;display:flex;align-items:center;gap:6px"
+                         onmouseover="this.style.background='var(--bg)'"
+                         onmouseout="this.style.background=''">
+                    <span style="width:10px;height:10px;border-radius:50%;background:${cfg.color||'#999'};display:inline-block"></span>
+                    ${n.name} <span style="color:var(--text-secondary);font-size:11px">${cfg.name||''}</span>
+                    </div>`;
+        }).join('');
+        resultsDiv.style.display = '';
+    }
+}
+
+function hideResults() {
+    document.getElementById('searchResults').style.display = 'none';
+}
+
+function focusNode(nodeId) {
+    hideResults();
+    document.getElementById('searchInput').value = allGraphNodes.find(n => n.id === nodeId)?.name || '';
+    // 高亮目标节点及其邻域，弱化其余
+    myChart.dispatchAction({ type: 'highlight', seriesIndex: 0, dataIndex: allGraphNodes.findIndex(n => n.id === nodeId) });
+    myChart.dispatchAction({ type: 'select', seriesIndex: 0, dataIndex: allGraphNodes.findIndex(n => n.id === nodeId) });
+}
+
+// 在渲染全图时缓存节点
+const originalRenderGraph = renderGraph;
+renderGraph = function(rawNodes, rawEdges) {
+    allGraphNodes = rawNodes;
+    originalRenderGraph(rawNodes, rawEdges);
+};
+
+window.addEventListener('resize', () => myChart?.resize());
+init();
+</script>
+</body>
+</html>

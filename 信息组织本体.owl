@@ -1,0 +1,370 @@
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix io: <http://www.semanticweb.org/info-org#> .
+
+# ============================================================
+# 本体声明
+# ============================================================
+io: a owl:Ontology ;
+    rdfs:label "信息组织课程知识图谱本体"@zh ;
+    rdfs:comment """
+    信息组织课程知识图谱社区系统——本体设计。
+    类(7): Course, KnowledgePoint, Category(父类), Culture, Organization, Person, Technology.
+    对象属性(9): hasKnowledgePoint, belongsToCourse, belongsTo,
+                  strongRelated, weakRelated, related,
+                  broaderThan, narrowerThan, synonymousWith.
+    数据属性(3): courseName, credit, clc.
+    个体: 6 课程 + 45 知识点 + 16 四分类 = 67 个.
+    关系: 约 120 条对象属性断言.
+    """@zh .
+
+# ============================================================
+# 类 (Classes, 共 7 个)
+# ============================================================
+
+io:Course a owl:Class ;
+    rdfs:label "课程"@zh ;
+    rdfs:comment "信息管理学院本科核心课程，每门课携带名称、学分和中图法分类号。"@zh .
+
+io:KnowledgePoint a owl:Class ;
+    rdfs:label "知识点"@zh ;
+    rdfs:comment "课程所涵盖的知识单元，知识点之间存在上下位、同义、相关等语义关系。"@zh .
+
+io:Category a owl:Class ;
+    rdfs:label "分类维度"@zh ;
+    rdfs:comment "文化、组织、个人、计算四分类的抽象父类。"@zh .
+
+io:Culture a owl:Class ;
+    rdfs:label "文化类别"@zh ;
+    rdfs:subClassOf io:Category ;
+    rdfs:comment "课程在知识文化维度上的归属分类。"@zh .
+
+io:Organization a owl:Class ;
+    rdfs:label "组织类别"@zh ;
+    rdfs:subClassOf io:Category ;
+    rdfs:comment "课程在组织/机构维度上的归属分类。"@zh .
+
+io:Person a owl:Class ;
+    rdfs:label "个人类别"@zh ;
+    rdfs:subClassOf io:Category ;
+    rdfs:comment "课程在用户/角色维度上的归属分类。"@zh .
+
+io:Technology a owl:Class ;
+    rdfs:label "计算类别"@zh ;
+    rdfs:subClassOf io:Category ;
+    rdfs:comment "课程在技术/计算维度上的归属分类。"@zh .
+
+# 类不相交声明
+io:Course owl:disjointWith io:KnowledgePoint, io:Category .
+io:KnowledgePoint owl:disjointWith io:Category .
+io:Culture owl:disjointWith io:Organization, io:Person, io:Technology .
+io:Organization owl:disjointWith io:Person, io:Technology .
+io:Person owl:disjointWith io:Technology .
+
+# ============================================================
+# 对象属性 (Object Properties, 共 9 个)
+# ============================================================
+
+# —— 课程-知识点 归属 ——
+io:hasKnowledgePoint a owl:ObjectProperty ;
+    rdfs:label "包含知识点"@zh ;
+    rdfs:comment "课程包含某知识点。"@zh ;
+    rdfs:domain io:Course ;
+    rdfs:range io:KnowledgePoint ;
+    owl:inverseOf io:belongsToCourse .
+
+io:belongsToCourse a owl:ObjectProperty ;
+    rdfs:label "属于课程"@zh ;
+    rdfs:comment "知识点归属于某课程。"@zh ;
+    rdfs:domain io:KnowledgePoint ;
+    rdfs:range io:Course ;
+    owl:inverseOf io:hasKnowledgePoint .
+
+# —— 课程-四分类 映射 ——
+io:belongsTo a owl:ObjectProperty ;
+    rdfs:label "归属分类维度"@zh ;
+    rdfs:comment "课程到文化/组织/个人/计算类别的映射，每门课至少关联四个维度各一实例。"@zh ;
+    rdfs:domain io:Course ;
+    rdfs:range [ owl:unionOf (io:Culture io:Organization io:Person io:Technology) ] .
+
+# —— 课程间关联 ——
+io:strongRelated a owl:ObjectProperty ;
+    rdfs:label "强相关"@zh ;
+    rdfs:comment "课程之间内容重合度高、衔接紧密。"@zh ;
+    rdfs:domain io:Course ;
+    rdfs:range io:Course .
+
+io:weakRelated a owl:ObjectProperty ;
+    rdfs:label "弱相关"@zh ;
+    rdfs:comment "课程之间存在一定联系但独立性较强。"@zh ;
+    rdfs:domain io:Course ;
+    rdfs:range io:Course .
+
+# —— 知识点间语义关系 ——
+io:related a owl:ObjectProperty ;
+    rdfs:label "相关"@zh ;
+    rdfs:comment "两个知识点之间存在一般性关联。"@zh .
+
+io:broaderThan a owl:ObjectProperty ;
+    rdfs:label "上位词"@zh ;
+    rdfs:comment "概念层级中的上位概念（叙词表中的 BT 关系）。"@zh ;
+    owl:inverseOf io:narrowerThan .
+
+io:narrowerThan a owl:ObjectProperty ;
+    rdfs:label "下位词"@zh ;
+    rdfs:comment "概念层级中的下位概念（叙词表中的 NT 关系）。"@zh ;
+    owl:inverseOf io:broaderThan .
+
+io:synonymousWith a owl:ObjectProperty ;
+    rdfs:label "同义"@zh ;
+    rdfs:comment "两个概念等价或可互换使用（叙词表中的 UF/USE 关系）。"@zh ;
+    rdf:type owl:SymmetricProperty .
+
+# ============================================================
+# 数据属性 (Data Properties, 共 3 个)
+# ============================================================
+
+io:courseName a owl:DatatypeProperty ;
+    rdfs:label "课程名称"@zh ;
+    rdfs:domain io:Course ;
+    rdfs:range xsd:string .
+
+io:credit a owl:DatatypeProperty ;
+    rdfs:label "学分"@zh ;
+    rdfs:domain io:Course ;
+    rdfs:range xsd:integer .
+
+io:clc a owl:DatatypeProperty ;
+    rdfs:label "中图法分类号"@zh ;
+    rdfs:comment "《中国图书馆分类法》第五版分类号。"@zh ;
+    rdfs:domain io:Course ;
+    rdfs:range xsd:string .
+
+# ============================================================
+# 个体: 课程 (6 个)
+# ============================================================
+
+io:c1 a io:Course ;
+    rdfs:label "信息组织"@zh ;
+    io:courseName "信息组织"@zh ;
+    io:credit 3 ;
+    io:clc "G254" .
+
+io:c2 a io:Course ;
+    rdfs:label "数据思维"@zh ;
+    io:courseName "数据思维"@zh ;
+    io:credit 2 ;
+    io:clc "TP274" .
+
+io:c3 a io:Course ;
+    rdfs:label "信息检索"@zh ;
+    io:courseName "信息检索"@zh ;
+    io:credit 3 ;
+    io:clc "G254.9" .
+
+io:c4 a io:Course ;
+    rdfs:label "信息资源管理导论"@zh ;
+    io:courseName "信息资源管理导论"@zh ;
+    io:credit 2 ;
+    io:clc "G203" .
+
+io:c40 a io:Course ;
+    rdfs:label "数据库原理与应用"@zh ;
+    io:courseName "数据库原理与应用"@zh ;
+    io:credit 3 ;
+    io:clc "TP311.13" .
+
+io:c46 a io:Course ;
+    rdfs:label "管理信息系统"@zh ;
+    io:courseName "管理信息系统"@zh ;
+    io:credit 3 ;
+    io:clc "C931.6" .
+
+# ============================================================
+# 个体: 知识点 (45 个)
+# ============================================================
+
+# —— 信息组织 (c1, 9 个) ——
+io:kp5  a io:KnowledgePoint ; rdfs:label "信息标引"@zh .
+io:kp6  a io:KnowledgePoint ; rdfs:label "分类法"@zh .
+io:kp7  a io:KnowledgePoint ; rdfs:label "主题法"@zh .
+io:kp8  a io:KnowledgePoint ; rdfs:label "元数据"@zh .
+io:kp9  a io:KnowledgePoint ; rdfs:label "信息描述"@zh .
+io:kp10 a io:KnowledgePoint ; rdfs:label "受控词表"@zh .
+io:kp11 a io:KnowledgePoint ; rdfs:label "本体构建"@zh .
+io:kp12 a io:KnowledgePoint ; rdfs:label "知识组织"@zh .
+io:kp13 a io:KnowledgePoint ; rdfs:label "知识图谱"@zh .
+
+# —— 数据思维 (c2, 9 个) ——
+io:kp14 a io:KnowledgePoint ; rdfs:label "数据采集"@zh .
+io:kp15 a io:KnowledgePoint ; rdfs:label "数据清洗"@zh .
+io:kp16 a io:KnowledgePoint ; rdfs:label "数据分析"@zh .
+io:kp17 a io:KnowledgePoint ; rdfs:label "数据可视化"@zh .
+io:kp18 a io:KnowledgePoint ; rdfs:label "数据建模"@zh .
+io:kp19 a io:KnowledgePoint ; rdfs:label "结构化数据"@zh .
+io:kp20 a io:KnowledgePoint ; rdfs:label "非结构化数据"@zh .
+io:kp21 a io:KnowledgePoint ; rdfs:label "统计思维"@zh .
+io:kp22 a io:KnowledgePoint ; rdfs:label "数据治理"@zh .
+
+# —— 信息检索 (c3, 8 个) ——
+io:kp23 a io:KnowledgePoint ; rdfs:label "检索语言"@zh .
+io:kp24 a io:KnowledgePoint ; rdfs:label "检索策略"@zh .
+io:kp25 a io:KnowledgePoint ; rdfs:label "布尔检索"@zh .
+io:kp26 a io:KnowledgePoint ; rdfs:label "倒排索引"@zh .
+io:kp27 a io:KnowledgePoint ; rdfs:label "全文检索"@zh .
+io:kp28 a io:KnowledgePoint ; rdfs:label "检索评价"@zh .
+io:kp29 a io:KnowledgePoint ; rdfs:label "TF-IDF"@zh .
+io:kp30 a io:KnowledgePoint ; rdfs:label "向量空间模型"@zh .
+
+# —— 信息资源管理导论 (c4, 9 个) ——
+io:kp31 a io:KnowledgePoint ; rdfs:label "信息资源"@zh .
+io:kp32 a io:KnowledgePoint ; rdfs:label "信息管理"@zh .
+io:kp33 a io:KnowledgePoint ; rdfs:label "信息系统"@zh .
+io:kp34 a io:KnowledgePoint ; rdfs:label "知识管理"@zh .
+io:kp35 a io:KnowledgePoint ; rdfs:label "信息安全"@zh .
+io:kp36 a io:KnowledgePoint ; rdfs:label "信息伦理"@zh .
+io:kp37 a io:KnowledgePoint ; rdfs:label "用户画像"@zh .
+io:kp38 a io:KnowledgePoint ; rdfs:label "信息采集"@zh .
+io:kp39 a io:KnowledgePoint ; rdfs:label "信息分析"@zh .
+
+# —— 数据库原理与应用 (c40, 5 个) ——
+io:kp41 a io:KnowledgePoint ; rdfs:label "数据库"@zh .
+io:kp42 a io:KnowledgePoint ; rdfs:label "关系数据库"@zh .
+io:kp43 a io:KnowledgePoint ; rdfs:label "SQL"@zh .
+io:kp44 a io:KnowledgePoint ; rdfs:label "ER模型"@zh .
+io:kp45 a io:KnowledgePoint ; rdfs:label "数据库设计"@zh .
+
+# —— 管理信息系统 (c46, 5 个) ——
+io:kp47 a io:KnowledgePoint ; rdfs:label "管理信息系统"@zh .
+io:kp48 a io:KnowledgePoint ; rdfs:label "ERP"@zh .
+io:kp49 a io:KnowledgePoint ; rdfs:label "业务流程"@zh .
+io:kp50 a io:KnowledgePoint ; rdfs:label "决策支持系统"@zh .
+io:kp51 a io:KnowledgePoint ; rdfs:label "系统分析"@zh .
+
+# ============================================================
+# 个体: 四分类维度 (16 个)
+# ============================================================
+
+# 文化类别 (4)
+io:cul52 a io:Culture ; rdfs:label "知识传播"@zh .
+io:cul53 a io:Culture ; rdfs:label "知识组织"@zh .
+io:cul54 a io:Culture ; rdfs:label "信息素养"@zh .
+io:cul55 a io:Culture ; rdfs:label "数字文化"@zh .
+
+# 组织类别 (4)
+io:org56 a io:Organization ; rdfs:label "图书馆"@zh .
+io:org57 a io:Organization ; rdfs:label "档案馆"@zh .
+io:org58 a io:Organization ; rdfs:label "企业"@zh .
+io:org59 a io:Organization ; rdfs:label "政府机构"@zh .
+
+# 个人类别 (4)
+io:per60 a io:Person ; rdfs:label "学生"@zh .
+io:per61 a io:Person ; rdfs:label "研究人员"@zh .
+io:per62 a io:Person ; rdfs:label "信息管理人员"@zh .
+io:per63 a io:Person ; rdfs:label "决策者"@zh .
+
+# 计算类别 (4)
+io:tec64 a io:Technology ; rdfs:label "知识图谱"@zh .
+io:tec65 a io:Technology ; rdfs:label "信息检索技术"@zh .
+io:tec66 a io:Technology ; rdfs:label "数据库技术"@zh .
+io:tec67 a io:Technology ; rdfs:label "数据分析"@zh .
+
+# ============================================================
+# 关系断言: hasKnowledgePoint (45 条)
+# ============================================================
+
+io:c1  io:hasKnowledgePoint io:kp5, io:kp6, io:kp7, io:kp8, io:kp9,
+          io:kp10, io:kp11, io:kp12, io:kp13 .
+io:c2  io:hasKnowledgePoint io:kp14, io:kp15, io:kp16, io:kp17, io:kp18,
+          io:kp19, io:kp20, io:kp21, io:kp22 .
+io:c3  io:hasKnowledgePoint io:kp23, io:kp24, io:kp25, io:kp26, io:kp27,
+          io:kp28, io:kp29, io:kp30 .
+io:c4  io:hasKnowledgePoint io:kp31, io:kp32, io:kp33, io:kp34, io:kp35,
+          io:kp36, io:kp37, io:kp38, io:kp39 .
+io:c40 io:hasKnowledgePoint io:kp41, io:kp42, io:kp43, io:kp44, io:kp45 .
+io:c46 io:hasKnowledgePoint io:kp47, io:kp48, io:kp49, io:kp50, io:kp51 .
+
+# ============================================================
+# 关系断言: belongsTo (26 条)
+# ============================================================
+
+io:c1  io:belongsTo io:cul53, io:org56, io:per60, io:tec64 .
+io:c2  io:belongsTo io:cul55, io:org58, io:per63, io:tec67 .
+io:c3  io:belongsTo io:cul54, io:org56, io:org57, io:per61, io:tec65 .
+io:c4  io:belongsTo io:cul52, io:org58, io:org59, io:per62, io:tec67 .
+io:c40 io:belongsTo io:cul55, io:org58, io:per62, io:tec66 .
+io:c46 io:belongsTo io:cul54, io:org58, io:per63, io:tec66 .
+
+# ============================================================
+# 关系断言: strongRelated / weakRelated (6 条)
+# ============================================================
+
+io:c1 io:strongRelated io:c3, io:c4 .
+io:c2 io:strongRelated io:c4 .
+io:c3 io:strongRelated io:c4 .
+io:c1 io:weakRelated   io:c2 .
+io:c2 io:weakRelated   io:c3 .
+
+# ============================================================
+# 关系断言: broaderThan (14 条)
+# ============================================================
+
+io:kp5  io:broaderThan io:kp9 .    # 信息标引 → 信息描述
+io:kp8  io:broaderThan io:kp9 .    # 元数据   → 信息描述
+io:kp11 io:broaderThan io:kp12, io:kp13 .  # 本体构建 → 知识组织, 知识图谱
+io:kp12 io:broaderThan io:kp13 .   # 知识组织 → 知识图谱
+io:kp16 io:broaderThan io:kp39 .   # 数据分析 → 信息分析
+io:kp23 io:broaderThan io:kp24 .   # 检索语言 → 检索策略
+io:kp24 io:broaderThan io:kp25 .   # 检索策略 → 布尔检索
+io:kp25 io:broaderThan io:kp27 .   # 布尔检索 → 全文检索
+io:kp26 io:broaderThan io:kp27 .   # 倒排索引 → 全文检索
+io:kp29 io:broaderThan io:kp30 .   # TF-IDF   → 向量空间模型
+io:kp31 io:broaderThan io:kp32 .   # 信息资源 → 信息管理
+io:kp32 io:broaderThan io:kp34 .   # 信息管理 → 知识管理
+io:kp42 io:broaderThan io:kp43 .   # 关系数据库 → SQL
+
+# ============================================================
+# 关系断言: synonymousWith (4 对)
+# ============================================================
+
+io:kp6  io:synonymousWith io:kp7 .   # 分类法 ↔ 主题法
+io:kp10 io:synonymousWith io:kp23 .  # 受控词表 ↔ 检索语言
+io:kp14 io:synonymousWith io:kp38 .  # 数据采集 ↔ 信息采集
+io:kp16 io:synonymousWith io:kp39 .  # 数据分析 ↔ 信息分析
+
+# ============================================================
+# 关系断言: related (33 条)
+# ============================================================
+
+io:kp5  io:related io:kp10 .   # 信息标引 → 受控词表
+io:kp6  io:related io:kp23 .   # 分类法   → 检索语言
+io:kp7  io:related io:kp23 .   # 主题法   → 检索语言
+io:kp8  io:related io:kp31 .   # 元数据   → 信息资源
+io:kp9  io:related io:kp31 .   # 信息描述 → 信息资源
+io:kp11 io:related io:kp34 .   # 本体构建 → 知识管理
+io:kp12 io:related io:kp34 .   # 知识组织 → 知识管理
+io:kp13 io:related io:kp34 .   # 知识图谱 → 知识管理
+io:kp14 io:related io:kp20 .   # 数据采集 → 非结构化数据
+io:kp15 io:related io:kp20 .   # 数据清洗 → 非结构化数据
+io:kp16 io:related io:kp28, io:kp17, io:kp21 .  # 数据分析 → 检索评价, 可视化, 统计思维
+io:kp17 io:related io:kp39 .   # 数据可视化 → 信息分析
+io:kp18 io:related io:kp26, io:kp30 .  # 数据建模 → 倒排索引, 向量空间模型
+io:kp19 io:related io:kp20 .   # 结构化数据 → 非结构化数据
+io:kp22 io:related io:kp33 .   # 数据治理 → 信息系统
+io:kp23 io:related io:kp10 .   # 检索语言 → 受控词表
+io:kp31 io:related io:kp35, io:kp36 .  # 信息资源 → 信息安全, 信息伦理
+io:kp33 io:related io:kp22 .   # 信息系统 → 数据治理
+io:kp34 io:related io:kp11, io:kp13 .  # 知识管理 → 本体构建, 知识图谱
+io:kp35 io:related io:kp36 .   # 信息安全 → 信息伦理
+io:kp37 io:related io:kp16 .   # 用户画像 → 数据分析
+# —— 以下为新课知识点连接，防止孤立 ——
+io:kp41 io:related io:kp18 .   # 数据库     → 数据建模
+io:kp43 io:related io:kp16 .   # SQL        → 数据分析
+io:kp44 io:related io:kp18 .   # ER模型     → 数据建模
+io:kp45 io:related io:kp33 .   # 数据库设计 → 信息系统
+io:kp47 io:related io:kp33 .   # 管理信息系统 → 信息系统
+io:kp48 io:related io:kp33 .   # ERP        → 信息系统
+io:kp50 io:related io:kp16 .   # 决策支持系统 → 数据分析
+io:kp51 io:related io:kp33 .   # 系统分析   → 信息系统

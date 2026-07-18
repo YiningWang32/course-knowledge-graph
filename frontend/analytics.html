@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>分析展示 - 课程知识图谱</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <style>
+        .chart-box { height: 400px; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; margin-bottom: 16px; }
+        .stat-card { text-align: center; padding: 20px; }
+        .stat-card .num { font-size: 32px; font-weight: 700; color: var(--primary); }
+        .stat-card .label { font-size: 13px; color: var(--text-secondary); margin-top: 4px; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar">
+    <a href="index.html" class="logo">📚 课程知识图谱</a>
+    <div class="nav-links">
+        <a href="index.html">首页</a>
+        <a href="graph.html">图谱可视化</a>
+        <a href="analytics.html" class="active">分析展示</a>
+        <a href="rag.html">AI 问答</a>
+        <a href="profile.html" id="navProfile" style="display:none">个人主页</a>
+        <a href="login.html" id="navLogin">登录</a>
+    </div>
+</nav>
+
+<div class="container">
+    <h1>分析展示</h1>
+    <p style="color:var(--text-secondary);margin-bottom:16px">基于知识图谱结构的统计分析</p>
+
+    <!-- 统计卡片 -->
+    <div class="grid-3" id="stats" style="margin-bottom:20px">
+        <div class="card stat-card"><div class="num" id="statNodes">-</div><div class="label">总节点数</div></div>
+        <div class="card stat-card"><div class="num" id="statEdges">-</div><div class="label">总关系数</div></div>
+        <div class="card stat-card"><div class="num" id="statCourses">-</div><div class="label">课程数</div></div>
+    </div>
+
+    <!-- 关联最多的知识点 -->
+    <div class="card">
+        <h3>关联最多的知识点 (Top 10)</h3>
+        <div class="chart-box" id="chartTopKps"></div>
+    </div>
+
+    <!-- 关联最广的课程 & 分类维度课程分布 -->
+    <div class="grid-2">
+        <div class="card">
+            <h3>关联最广的课程</h3>
+            <p style="font-size:12px;color:var(--text-secondary);margin-bottom:8px">每门课程连接的知识点与分类维度总数</p>
+            <div class="chart-box" id="chartCenterCourses"></div>
+        </div>
+        <div class="card">
+            <h3>分类维度课程分布</h3>
+            <div class="chart-box" id="chartCategory"></div>
+        </div>
+    </div>
+</div>
+
+<div class="footer">课程知识图谱社区系统 &copy; 2026 · 信息组织大作业</div>
+
+<script src="js/api.js"></script>
+<script>
+async function init() {
+    checkAuth();
+    await loadTopKps();
+    await loadCenterCourses();
+    await loadCategoryCoverage();
+    await loadStats();
+}
+
+async function checkAuth() {
+    try {
+        const data = await api('/me');
+        if (data.authenticated) {
+            document.getElementById('navLogin').style.display = 'none';
+            document.getElementById('navProfile').style.display = '';
+        }
+    } catch (e) {}
+}
+
+async function loadStats() {
+    const graph = await api('/graph/full');
+    const nodeSet = new Set(graph.nodes.map(n => n.id));
+    document.getElementById('statNodes').textContent = nodeSet.size;
+    document.getElementById('statEdges').textContent = graph.edges.length;
+    document.getElementById('statCourses').textContent = graph.nodes.filter(n => n.labels.includes('Course')).length;
+}
+
+async function loadTopKps() {
+    const data = await api('/analytics/top-kps');
+    const chart = echarts.init(document.getElementById('chartTopKps'));
+    chart.setOption({
+        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+        xAxis: { type: 'value', name: '关联数' },
+        yAxis: { type: 'category', data: data.map(d => d.name).reverse(),
+                 axisLabel: { fontSize: 11 } },
+        series: [{
+            type: 'bar',
+            data: data.map(d => d.degree).reverse(),
+            itemStyle: { color: '#16a34a', borderRadius: [0, 4, 4, 0] },
+            label: { show: true, position: 'right' }
+        }],
+        grid: { left: 100, right: 40, top: 10, bottom: 20 }
+    });
+}
+
+async function loadCenterCourses() {
+    const data = await api('/analytics/center-courses');
+    const chart = echarts.init(document.getElementById('chartCenterCourses'));
+    chart.setOption({
+        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+        xAxis: { type: 'value', name: '关联总数', minInterval: 1 },
+        yAxis: { type: 'category', data: data.map(d => d.name).reverse(),
+                 axisLabel: { fontSize: 12 } },
+        series: [{
+            type: 'bar',
+            data: data.map(d => d.degree).reverse(),
+            itemStyle: { color: '#7c3aed', borderRadius: [0, 4, 4, 0] },
+            label: { show: true, position: 'right' }
+        }],
+        grid: { left: 120, right: 50, top: 10, bottom: 20 }
+    });
+}
+
+async function loadCategoryCoverage() {
+    const data = await api('/analytics/category-coverage');
+    const chart = echarts.init(document.getElementById('chartCategory'));
+    const types = [...new Set(data.map(d => d.category_type))];
+    const catNames = { Culture: '文化类别', Organization: '组织类别', Person: '个人类别', Technology: '计算类别' };
+    chart.setOption({
+        tooltip: {},
+        xAxis: { type: 'category', data: types.map(t => catNames[t] || t) },
+        yAxis: { type: 'value', name: '课程数', minInterval: 1 },
+        series: [{
+            type: 'bar',
+            data: types.map(t => {
+                const items = data.filter(d => d.category_type === t);
+                return items.length ? items[0].course_count : 0;
+            }),
+            itemStyle: { color: '#2563eb', borderRadius: [4, 4, 0, 0] }
+        }],
+        grid: { left: 40, right: 20, top: 20, bottom: 30 }
+    });
+}
+
+window.addEventListener('resize', () => {
+    ['chartTopKps', 'chartCenterCourses', 'chartCategory'].forEach(id => {
+        const dom = document.getElementById(id);
+        if (dom) {
+            const instance = echarts.getInstanceByDom(dom);
+            if (instance) instance.resize();
+        }
+    });
+});
+
+init();
+</script>
+</body>
+</html>

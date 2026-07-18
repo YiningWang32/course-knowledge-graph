@@ -1,0 +1,23 @@
+__pycache__/
+*.pyc
+*.pyo
+.env
+*.log
+.DS_Store
+*.db
+*.sqlite
+node_modules/
+# 安全：防止 API key 泄露
+*.pem
+*credentials*
+*secret*
+.env.backup
+# 系统/临时文件
+.claude/
+.~*
+*.mov
+*.mp4
+# 虚拟环境
+.venv/
+venv/
+env/

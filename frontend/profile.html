@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>个人主页 - 课程知识图谱</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<nav class="navbar">
+    <a href="/" class="logo">📚 课程知识图谱</a>
+    <div class="nav-links">
+        <a href="/">首页</a>
+        <a href="/graph.html">图谱可视化</a>
+        <a href="/analytics.html">分析展示</a>
+        <a href="/rag.html">AI 问答</a>
+        <a href="/profile.html" class="active">个人主页</a>
+        <span id="navUser" class="user-info"></span>
+    </div>
+</nav>
+
+<div class="container">
+    <div id="message" class="message message-error" style="display:none"></div>
+
+    <div id="notLoggedIn">
+        <div class="card" style="text-align:center;padding:40px">
+            <p style="margin-bottom:12px">请先登录</p>
+            <a href="login.html" class="btn btn-primary">前往登录</a>
+        </div>
+    </div>
+
+    <div id="profileContent" style="display:none">
+        <h1 id="welcomeText"></h1>
+        <button class="btn btn-outline" onclick="handleLogout()">注销登录</button>
+
+        <h2 style="margin-top:32px">我的标注</h2>
+        <div id="myAnnotations"></div>
+    </div>
+</div>
+
+<div class="footer">课程知识图谱社区系统 &copy; 2026 · 信息组织大作业</div>
+
+<script src="js/api.js"></script>
+<script>
+async function init() {
+    try {
+        const data = await api('/me');
+        if (data.authenticated) {
+            document.getElementById('notLoggedIn').style.display = 'none';
+            document.getElementById('profileContent').style.display = '';
+            document.getElementById('welcomeText').textContent =
+                `你好，${data.user.nickname || data.user.username}！`;
+            document.getElementById('navUser').textContent =
+                `👤 ${data.user.nickname || data.user.username}`;
+            await loadMyAnnotations();
+        } else {
+            document.getElementById('profileContent').style.display = 'none';
+            document.getElementById('notLoggedIn').style.display = '';
+        }
+    } catch (e) {
+        document.getElementById('profileContent').style.display = 'none';
+        document.getElementById('notLoggedIn').style.display = '';
+    }
+}
+
+async function loadMyAnnotations() {
+    const div = document.getElementById('myAnnotations');
+    try {
+        const [annotations, graphData] = await Promise.all([
+            api('/my/annotations'),
+            api('/graph/full')
+        ]);
+
+        // 构建 id → name 映射
+        const nameMap = {};
+        graphData.nodes.forEach(n => { nameMap[n.id] = n.name; });
+
+        if (annotations.length === 0) {
+            div.innerHTML = '<p style="color:var(--text-secondary)">你还没有添加任何标注。去课程详情页点击知识点即可标注。</p>';
+            return;
+        }
+
+        div.innerHTML = annotations.map(a => `
+            <div class="card">
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+                    <span class="tag tag-green">${nameMap[a.kp_id] || '知识点#' + a.kp_id}</span>
+                    ${a.tag ? `<span class="tag tag-blue">${a.tag}</span>` : ''}
+                    <span style="font-size:12px;color:var(--text-secondary)">${formatDate(a.created_at)}</span>
+                </div>
+                ${a.note ? `<p style="font-size:14px;margin-top:6px">${a.note}</p>` : ''}
+            </div>
+        `).join('');
+    } catch (e) {
+        div.innerHTML = `<p style="color:var(--text-secondary)">加载失败: ${e.message}</p>`;
+    }
+}
+
+async function handleLogout() {
+    try {
+        await api('/logout', { method: 'POST' });
+        window.location.href = '/';
+    } catch (e) {
+        document.getElementById('message').style.display = '';
+        document.getElementById('message').textContent = '注销失败: ' + e.message;
+    }
+}
+
+init();
+</script>
+</body>
+</html>

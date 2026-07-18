@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>课程知识图谱社区 - 首页</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<nav class="navbar">
+    <a href="index.html" class="logo">📚 课程知识图谱</a>
+    <div class="nav-links">
+        <a href="index.html" class="active">首页</a>
+        <a href="graph.html">图谱可视化</a>
+        <a href="analytics.html">分析展示</a>
+        <a href="rag.html">AI 问答</a>
+        <a href="profile.html" id="navProfile" style="display:none">个人主页</a>
+        <a href="login.html" id="navLogin">登录</a>
+        <span id="navUser" class="user-info" style="display:none"></span>
+    </div>
+</nav>
+
+<div class="container">
+    <h1 style="margin-bottom:8px">信息管理学院核心课程</h1>
+    <p style="color:var(--text-secondary);margin-bottom:24px">点击课程查看详情，登录后可参与评分、点评与知识点标注</p>
+    <div class="grid-3" id="courseList">
+        <div class="loading">加载中...</div>
+    </div>
+</div>
+
+<div class="footer">课程知识图谱社区系统 &copy; 2026 · 信息组织大作业</div>
+
+<script src="js/api.js"></script>
+<script>
+// ---------- 初始化 ----------
+async function init() {
+    await checkAuth();
+    await loadCourses();
+}
+
+async function checkAuth() {
+    try {
+        const data = await api('/me');
+        if (data.authenticated) {
+            document.getElementById('navLogin').style.display = 'none';
+            document.getElementById('navProfile').style.display = '';
+            document.getElementById('navUser').style.display = '';
+            document.getElementById('navUser').textContent = `👤 ${data.user.nickname || data.user.username}`;
+        }
+    } catch (e) { /* 未登录 */ }
+}
+
+async function loadCourses() {
+    try {
+        const courses = await api('/courses');
+        const container = document.getElementById('courseList');
+        container.innerHTML = courses.map(c => `
+            <a href="course.html?id=${c.id}" style="text-decoration:none;color:inherit">
+                <div class="card" style="cursor:pointer">
+                    <h3>${c.name}</h3>
+                    <p style="color:var(--text-secondary);font-size:13px;margin:4px 0">
+                        中图法: ${c.clc} · 学分: ${c.credit}
+                    </p>
+                </div>
+            </a>
+        `).join('');
+    } catch (e) {
+        document.getElementById('courseList').innerHTML =
+            `<div class="message message-error">加载失败: ${e.message}</div>`;
+    }
+}
+
+init();
+</script>
+</body>
+</html>

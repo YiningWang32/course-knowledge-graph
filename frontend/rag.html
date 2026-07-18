@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 智能问答 - 课程知识图谱</title>
+    <link rel="stylesheet" href="css/style.css">
+    <style>
+        .chat-container { max-width: 800px; margin: 0 auto; }
+        .chat-messages { margin-bottom: 16px; }
+        .chat-msg {
+            margin-bottom: 16px; padding: 16px 20px;
+            border-radius: 12px; line-height: 1.7;
+        }
+        .chat-msg.user {
+            background: var(--bg);
+            border: 1px solid var(--border);
+        }
+        .chat-msg.user .label {
+            color: var(--primary); font-weight: 600; margin-bottom: 6px;
+        }
+        .chat-msg.ai {
+            background: #f0f7ff;
+            border: 1px solid #bfdbfe;
+        }
+        .chat-msg.ai .label {
+            color: #1d4ed8; font-weight: 600; margin-bottom: 6px;
+        }
+        .chat-msg .sources {
+            margin-top: 12px; padding-top: 10px;
+            border-top: 1px solid var(--border);
+            font-size: 12px; color: var(--text-secondary);
+        }
+        .chat-msg .sources span {
+            display: inline-block; margin: 2px 4px;
+            padding: 2px 10px;
+            background: #e0e7ff; border-radius: 12px;
+            color: #3730a3;
+        }
+        .chat-input-area {
+            display: flex; gap: 8px;
+        }
+        .chat-input-area input {
+            flex: 1; padding: 12px 16px;
+            border: 1px solid var(--border);
+            border-radius: 24px; font-size: 14px;
+            outline: none;
+        }
+        .chat-input-area input:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 2px rgba(37,99,235,0.15);
+        }
+        .chat-input-area button {
+            padding: 12px 24px; border-radius: 24px;
+            background: var(--primary); color: #fff;
+            border: none; font-size: 14px; cursor: pointer;
+            font-weight: 600;
+        }
+        .chat-input-area button:hover { opacity: 0.9; }
+        .chat-input-area button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .typing { color: var(--text-secondary); font-size: 13px; padding: 8px 20px; }
+        .example-questions {
+            display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px;
+        }
+        .example-q {
+            padding: 6px 16px; border-radius: 20px;
+            border: 1px solid var(--border);
+            font-size: 13px; cursor: pointer; background: #fff;
+        }
+        .example-q:hover { border-color: var(--primary); color: var(--primary); }
+    </style>
+</head>
+<body>
+
+<nav class="navbar">
+    <a href="index.html" class="logo">📚 课程知识图谱</a>
+    <div class="nav-links">
+        <a href="index.html">首页</a>
+        <a href="graph.html">图谱可视化</a>
+        <a href="analytics.html">分析展示</a>
+        <a href="rag.html" class="active">AI 问答</a>
+        <a href="profile.html" id="navProfile" style="display:none">个人主页</a>
+        <a href="login.html" id="navLogin">登录</a>
+    </div>
+</nav>
+
+<div class="container">
+    <div class="chat-container">
+        <h1>🤖 AI 智能问答</h1>
+        <p style="color:var(--text-secondary);margin-bottom:16px">
+            基于课程知识图谱的 Graph RAG 问答 —— 我可以回答课程关系、知识点关联、分类维度等问题
+        </p>
+
+        <div class="example-questions">
+            <span class="example-q" onclick="ask(this.textContent)">SQL 属于哪门课程？</span>
+            <span class="example-q" onclick="ask(this.textContent)">信息组织和信息检索有什么共同点？</span>
+            <span class="example-q" onclick="ask(this.textContent)">哪些课程属于计算类别？</span>
+            <span class="example-q" onclick="ask(this.textContent)">数据分析需要先学什么基础？</span>
+            <span class="example-q" onclick="ask(this.textContent)">知识图谱涉及哪些知识点？</span>
+        </div>
+
+        <div class="chat-messages" id="chatMessages">
+            <div class="chat-msg ai">
+                <div class="label">🤖 助手</div>
+                <p>你好！我是课程知识图谱的智能助手。你可以问我关于课程、知识点、分类维度及它们之间关系的问题，我会从知识图谱中检索相关信息来回答你。</p>
+            </div>
+        </div>
+
+        <div class="chat-input-area">
+            <input type="text" id="questionInput"
+                   placeholder="输入你的问题，例如：信息检索需要哪些基础知识？"
+                   onkeydown="if(event.key==='Enter') ask()">
+            <button id="sendBtn" onclick="ask()">发送</button>
+        </div>
+    </div>
+</div>
+
+<div class="footer">课程知识图谱社区系统 &copy; 2026 · 信息组织大作业</div>
+
+<script src="js/api.js"></script>
+<script>
+const messagesDiv = document.getElementById('chatMessages');
+const input = document.getElementById('questionInput');
+const sendBtn = document.getElementById('sendBtn');
+
+async function init() {
+    try {
+        const data = await api('/me');
+        if (data.authenticated) {
+            document.getElementById('navLogin').style.display = 'none';
+            document.getElementById('navProfile').style.display = '';
+        }
+    } catch (e) {}
+}
+
+async function ask(questionText) {
+    const question = questionText || input.value.trim();
+    if (!question) return;
+
+    // 显示用户消息
+    appendMessage('user', question);
+    input.value = '';
+    sendBtn.disabled = true;
+
+    // 显示加载状态
+    const typingDiv = document.createElement('div');
+    typingDiv.className = 'typing';
+    typingDiv.textContent = '🤔 正在检索知识图谱并思考中...';
+    messagesDiv.appendChild(typingDiv);
+    messagesDiv.scrollTop = messagesDiv.scrollHeight;
+
+    try {
+        const data = await api('/rag/ask', {
+            method: 'POST',
+            body: { question }
+        });
+
+        typingDiv.remove();
+
+        let sourcesHtml = '';
+        if (data.sources && data.sources.matched_nodes.length > 0) {
+            const nodeNames = data.sources.matched_nodes.map(n => n.name);
+            sourcesHtml = `<div class="sources">📎 参考来源：${nodeNames.map(n => `<span>${n}</span>`).join(' ')}</div>`;
+        }
+
+        appendMessage('ai', data.answer + sourcesHtml);
+    } catch (e) {
+        typingDiv.remove();
+        appendMessage('ai', '抱歉，出错了：' + e.message);
+    }
+
+    sendBtn.disabled = false;
+    input.focus();
+}
+
+function appendMessage(role, content) {
+    const div = document.createElement('div');
+    div.className = 'chat-msg ' + role;
+    const labelText = role === 'user' ? '👤 你' : '🤖 助手';
+    div.innerHTML = `<div class="label">${labelText}</div><div>${content.replace(/\n/g, '<br>')}</div>`;
+    messagesDiv.appendChild(div);
+    messagesDiv.scrollTop = messagesDiv.scrollHeight;
+}
+
+init();
+</script>
+</body>
+</html>
